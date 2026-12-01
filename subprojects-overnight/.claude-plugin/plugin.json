@@ -1,0 +1,7 @@
+{
+  "name": "subprojects-overnight",
+  "version": "0.1.0",
+  "description": "Sub-projects with scoped file access (/subproject) and an /overnight mode that keeps Claude working until a chosen hour",
+  "types": "./types/index.d.ts",
+  "license": "MIT"
+}
