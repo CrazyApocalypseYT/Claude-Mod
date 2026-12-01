@@ -2,16 +2,27 @@
 
 A Claude Code mod with two features.
 
-## Use it
+## Install (all your sessions)
 
-From the repository root:
+At the prompt of a Claude Code terminal session:
 
-```bash
-claude --plugin-dir subprojects-overnight
+```
+/plugin install subprojects-overnight --marketplace CrazyApocalypseYT/claude-mod
 ```
 
-Check it with `claude plugin validate subprojects-overnight` and
-`claude plugin test subprojects-overnight`.
+Answer `y` to add the marketplace, then pick the **user** scope so it loads in every session.
+
+From a shell:
+
+```bash
+claude plugin install subprojects-overnight --marketplace CrazyApocalypseYT/claude-mod
+```
+
+In the desktop app: click + next to the prompt box → Plugins → Add marketplace `CrazyApocalypseYT/claude-mod` → Add plugin.
+
+Update later with `claude plugin update subprojects-overnight`, then `/reload-plugins`.
+
+To try a local copy instead: `claude --plugin-dir subprojects-overnight`.
 
 ## Sub-projects — `/subproject`
 

@@ -1,0 +1,11 @@
+{
+  "name": "claude-mod",
+  "owner": { "name": "CrazyApocalypseYT" },
+  "plugins": [
+    {
+      "name": "subprojects-overnight",
+      "source": "./subprojects-overnight",
+      "description": "Sub-projects with scoped file access (/subproject) and an /overnight mode that asks its questions first, then keeps Claude working until a chosen hour"
+    }
+  ]
+}
