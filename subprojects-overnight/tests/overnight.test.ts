@@ -114,3 +114,27 @@ test('questions phase: OVERNIGHT_READY stores the brief and starts round 1', asy
   expect(prompts[0]).toMatch(/round 1\]/)
   expect(prompts[0]).toMatch(/Overnight brief/)
 })
+
+test('/overnight answers first and submits its prompt only after returning', async ($, on) => {
+  const clock = mock.clock(on, { now: START })
+  const prompts: string[] = []
+  let held: unknown = { value: undefined, version: 0 }
+  on('state.get', (_, e) => (e.key === 'overnight' ? { value: held } : { value: { value: undefined, version: 0 } }) as never)
+  on('state.set', (_, e) => {
+    if (e.key === 'overnight') held = { value: e.value, version: 2 }
+    return { value: { isSet: true, version: 2 } } as never
+  })
+  on('store.get', () => ({ value: undefined }) as never)
+  on('store.set', () => ({ value: undefined }) as never)
+  on('prompt.submit', (_, e) => (prompts.push(e.text), { text: e.text }))
+  on('ui.status', () => ({ value: undefined }) as never)
+  on('command.run', () => ({ text: 'engine' }))
+
+  const answer = await $.command.run({ command: 'overnight', args: '07:00 --tz UTC write docs' } as never)
+  expect(answer.text).toMatch(/Overnight run set until 07:00/)
+  // Submitting inside the command.run hook would wait on the turn it holds.
+  expect(prompts.length).toBe(0)
+  await clock.advance(1_000)
+  expect(prompts.length).toBe(1)
+  expect(prompts[0]).toMatch(/preparation/)
+})

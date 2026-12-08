@@ -95,6 +95,14 @@ const safely = ($: $, work: Promise<unknown>) => {
   work.catch((err: unknown) => $.ui.toast(`${P}: ${err instanceof Error ? err.message : String(err)}`))
 }
 
+/**
+ * Submits a prompt just after the current hook returns. A command.run hook may
+ * not submit itself: the prompt would wait on the turn that hook is holding.
+ */
+const submitAfterCommand = ($: $, text: string) => {
+  $.clock.after(250, () => safely($, $.prompt.submit({ text })))
+}
+
 // ---------------------------------------------------------------- overnight
 
 const questionsPrompt = (run: Overnight, now: number) =>
@@ -297,18 +305,6 @@ export const register: Register = on => {
         return (await check(e.notebook_path)) ?? next(e)
       case 'LSP':
         return (await check(e.filePath)) ?? next(e)
-      case 'Glob': {
-        if (e.pattern.startsWith('/') || e.pattern.startsWith('~') || /(^|\/)\.\.(\/|$)/.test(e.pattern))
-          return deny('the pattern reaches outside it')
-        if (e.path === undefined) return next({ ...e, path: scope.root })
-        return (await check(e.path)) ?? next(e)
-      }
-      case 'Grep': {
-        if (e.glob !== undefined && (e.glob.startsWith('/') || /(^|\/)\.\.(\/|$)/.test(e.glob)))
-          return deny('the glob reaches outside it')
-        if (e.path === undefined) return next({ ...e, path: scope.root })
-        return (await check(e.path)) ?? next(e)
-      }
       case 'Bash': {
         if (!scope.allowBash) return deny('Bash is off here (enter with --allow-bash to allow it)')
         const hasOwnGit = await $.fs.exists(`${scope.root}/.git`).catch(() => false)
@@ -318,10 +314,21 @@ export const register: Register = on => {
       }
       case 'Monitor':
         return deny('Monitor is not allowed in a sub-project')
-      default:
-        // PowerShell exists only on Windows builds, so it is matched by name.
-        if ((e.tool as string) === 'PowerShell') return deny('PowerShell is not allowed in a sub-project')
+      default: {
+        // These tools exist only on some builds (PowerShell on Windows; Glob and
+        // Grep where they are built in), so they are matched by name.
+        const name = e.tool as string
+        if (name === 'PowerShell') return deny('PowerShell is not allowed in a sub-project')
+        if (name === 'Glob' || name === 'Grep') {
+          const input = e as unknown as { pattern?: string; glob?: string; path?: string }
+          const reaches = (p: string | undefined) =>
+            p !== undefined && (p.startsWith('/') || p.startsWith('~') || /(^|\/)\.\.(\/|$)/.test(p))
+          if (reaches(name === 'Glob' ? input.pattern : input.glob)) return deny(`the ${name} pattern reaches outside it`)
+          if (input.path === undefined) return next({ ...e, path: scope.root } as typeof e)
+          return (await check(input.path)) ?? next(e)
+        }
         return next(e)
+      }
     }
   }).catch(($, e, next) =>
     next.called ? next(e) : { deny: `${P}: the sub-project guard failed, so the call was blocked.` },
@@ -387,12 +394,11 @@ export const register: Register = on => {
       const run: Overnight = { ...current, phase: 'working', round, quickTurns: 0 }
       await update($, overnightAtom, () => run)
       await refreshStatus($)
-      await $.prompt.submit({
-        text:
-          continuationPrompt({ ...run, round }, now) +
+      submitAfterCommand(
+        $,
+        continuationPrompt({ ...run, round }, now) +
           '\nThe person skipped the rest of the questions: use what they already answered in this conversation and decide the rest yourself.',
-        consent: 'Typed /overnight go',
-      })
+      )
       return { text: 'Questions skipped — the unattended run starts now.' }
     }
 
@@ -420,7 +426,7 @@ export const register: Register = on => {
     }
     await update($, overnightAtom, () => run)
     await refreshStatus($)
-    await $.prompt.submit({ text: questionsPrompt(run, now), consent: 'Typed /overnight' })
+    submitAfterCommand($, questionsPrompt(run, now))
     return {
       text:
         `Overnight run set until ${run.until}${tz ? ` (${tz})` : ' (this machine\'s local time — add --tz Europe/Rome to use your zone)'}, ${formatDuration(deadline - now)} from now.\n` +
